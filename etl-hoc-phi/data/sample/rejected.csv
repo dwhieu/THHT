@@ -1,0 +1,8 @@
+source,source_row,record_key,reason
+students,6,,Thiếu mã sinh viên (ma_sv rỗng)
+students,7,SV006,Ngày sinh không hợp lệ (31/02/2026)
+students,8,SV001,Trùng mã sinh viên trong lô (giữ source_row nhỏ hơn)
+payments,6,GD001,Trùng bản sao giao dịch trong lô (giữ source_row nhỏ hơn)
+payments,7,GD006,Số tiền không hợp lệ (<= 0 hoặc không phải số nguyên dương)
+payments,8,GD007,Ngày thu không hợp lệ (31/02/2026)
+payments,9,GD008,Vi phạm toàn vẹn tham chiếu (không tìm thấy student_id SV999)
