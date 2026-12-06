@@ -1,14 +1,19 @@
 from datetime import datetime
+import configparser
 import json
 from pathlib import Path
-import shutil
 
+import mysql.connector
+
+from etl.extract import extract
 from etl.load import load
+from etl.transform import transform
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
 RUNS_DIR = PROJECT_DIR / "runs"
-SAMPLE_DIR = PROJECT_DIR / "data" / "sample"
+CONFIG_PATH = PROJECT_DIR / "config.ini"
+STUDENTS_SOURCE_PATH = PROJECT_DIR / "data" / "students.csv"
 
 
 def create_run_directory() -> tuple[str, Path]:
@@ -21,37 +26,51 @@ def create_run_directory() -> tuple[str, Path]:
     return run_id, run_dir
 
 
-def copy_sample_files(run_dir: Path) -> None:
-    shutil.copy2(
-        SAMPLE_DIR / "clean" / "students.csv",
-        run_dir / "clean" / "students.csv",
-    )
+def connect_source() -> mysql.connector.MySQLConnection:
+    config = configparser.ConfigParser()
+    config.read(CONFIG_PATH, encoding="utf-8")
+    mysql_config = config["mysql"]
 
-    shutil.copy2(
-        SAMPLE_DIR / "clean" / "payments.csv",
-        run_dir / "clean" / "payments.csv",
-    )
-
-    shutil.copy2(
-        SAMPLE_DIR / "rejected.csv",
-        run_dir / "rejected.csv",
+    return mysql.connector.connect(
+        host=mysql_config["host"],
+        port=int(mysql_config["port"]),
+        user=mysql_config["user"],
+        password=mysql_config["password"],
+        database=mysql_config["source_database"],
     )
 
 
 def main() -> None:
     run_id, run_dir = create_run_directory()
-    copy_sample_files(run_dir)
 
     try:
+        source_conn = connect_source()
+        try:
+            extract_stats = extract(
+                students_csv_path=STUDENTS_SOURCE_PATH,
+                source_conn=source_conn,
+                raw_dir=run_dir / "raw",
+            )
+        finally:
+            source_conn.close()
+
+        transform_stats = transform(
+            raw_dir=run_dir / "raw",
+            clean_dir=run_dir / "clean",
+            rejected_path=run_dir / "rejected.csv",
+        )
+
         load_stats = load(
             clean_dir=run_dir / "clean",
-            config_path=PROJECT_DIR / "config.ini",
+            config_path=CONFIG_PATH,
             run_id=run_id,
         )
 
         summary = {
             "run_id": run_id,
             "status": "success",
+            "input": extract_stats,
+            "transform": transform_stats,
             "load": load_stats,
         }
 
